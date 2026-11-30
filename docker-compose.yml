@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set in .env}
+    # Bound to localhost only, so the DB is not reachable from the network.
+    # Host port defaults to 5433 so it doesn't clash with a locally installed Postgres on 5432.
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      # Runs init.sql then seed.sql, only when the data directory is empty.
+      - ./db:/docker-entrypoint-initdb.d:ro
+    # Demo database lives in memory: every fresh container starts empty and is re-seeded,
+    # so seed dates are relative to *today*. A persistent volume would keep the month it
+    # was first created in, and the "current month" spend would be wrong on demo day.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      # $$ escapes compose interpolation, so the shell inside the container expands these.
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    init: true # tiny init as PID 1: forwards SIGTERM to node and reaps zombies
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-100}
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # Node's built-in fetch, so the image needs no curl/wget.
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s

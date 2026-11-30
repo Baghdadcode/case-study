@@ -1,0 +1,11 @@
+{
+  // Production build: only src/ is compiled into dist/ (tests and scripts stay out).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "noEmit": false,
+    "sourceMap": true
+  },
+  "include": ["src"]
+}

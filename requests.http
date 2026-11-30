@@ -1,0 +1,110 @@
+### Card API: demo calls
+# Run with VS Code "REST Client" (humao.rest-client) or the JetBrains HTTP Client.
+# Start the stack first: docker compose up -d --build
+# The DB re-seeds on `docker compose restart db` (e.g. to make card 4821 INACTIVE again).
+
+@baseUrl = http://localhost:3000
+@api = {{baseUrl}}/api/v1
+
+# Seeded users and cards (db/seed.sql)
+@userA = aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+@userB = bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb
+@cardA = cad00000-0000-4000-8000-000000004821
+@cardB = cad00000-0000-4000-8000-000000001234
+
+
+### 1. Health (no auth)
+GET {{baseUrl}}/health
+
+
+### ---------------------------------------------------------------- Home screen (user A)
+
+### 2. Card selector + spend + invoice badge
+# Company AB, •••• 4821, INACTIVE, remaining 540000 öre (5 400 kr) of 1000000, next invoice 312000.
+GET {{api}}/cards
+x-user-id: {{userA}}
+
+
+### 3. Latest 3 transactions + "54 more items" (totalCount 57 - 3)
+# @name homeScreen
+GET {{api}}/cards/{{cardA}}/transactions?limit=3
+x-user-id: {{userA}}
+
+
+### 4. "54 more items": next page, using the cursor from request 3 (run 3 first)
+GET {{api}}/cards/{{cardA}}/transactions?limit=20&cursor={{homeScreen.response.body.$.nextCursor}}
+x-user-id: {{userA}}
+
+
+### ---------------------------------------------------------------- Activate card
+
+### 5. Activate: INACTIVE -> ACTIVE, 200 with the updated card (and one audit_log row)
+POST {{api}}/cards/{{cardA}}/activate
+x-user-id: {{userA}}
+
+
+### 6. Activate again: still 200, nothing changes, no second audit row (idempotent, safe to retry)
+POST {{api}}/cards/{{cardA}}/activate
+x-user-id: {{userA}}
+
+
+### ---------------------------------------------------------------- User B sees only their own data
+
+### 7. User B's cards: only Other Company AB •••• 1234, nextInvoice null
+GET {{api}}/cards
+x-user-id: {{userB}}
+
+
+### 8. User A reads user B's transactions: 404 (same as a card that doesn't exist)
+GET {{api}}/cards/{{cardB}}/transactions?limit=3
+x-user-id: {{userA}}
+
+
+### 9. User A activates user B's card: 404, card untouched
+POST {{api}}/cards/{{cardB}}/activate
+x-user-id: {{userA}}
+
+
+### 10. A card that doesn't exist: the same 404 body as 8
+GET {{api}}/cards/cad00000-0000-4000-8000-000000009999/transactions
+x-user-id: {{userA}}
+
+
+### ---------------------------------------------------------------- Errors
+
+### 11. No x-user-id: 401
+GET {{api}}/cards
+
+
+### 12. Unknown user: 401
+GET {{api}}/cards
+x-user-id: dddddddd-dddd-4ddd-8ddd-dddddddddddd
+
+
+### 13. cardId is not a UUID: 400 (errors[] points at path.cardId)
+GET {{api}}/cards/4821/transactions
+x-user-id: {{userA}}
+
+
+### 14. limit out of range: 400 (max 100)
+GET {{api}}/cards/{{cardA}}/transactions?limit=1000
+x-user-id: {{userA}}
+
+
+### 15. Tampered cursor: 400
+GET {{api}}/cards/{{cardA}}/transactions?cursor=bm90LWEtY3Vyc29y
+x-user-id: {{userA}}
+
+
+### 16. Unknown body field: 400 (activate takes no body, so a client can't sneak in a status)
+POST {{api}}/cards/{{cardA}}/activate
+x-user-id: {{userA}}
+Content-Type: application/json
+
+{ "status": "ACTIVE" }
+
+
+### 17. Your own X-Request-Id is echoed back and becomes the error's traceId (find it in the logs)
+GET {{api}}/cards/{{cardB}}/transactions
+x-user-id: {{userA}}
+X-Request-Id: demo-trace-001
