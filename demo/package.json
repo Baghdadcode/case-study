@@ -5,9 +5,14 @@
   "description": "Demo web app for the card overview screen. Calls the Card API through Vite's dev proxy.",
   "type": "module",
   "scripts": {
+    "generate:api": "openapi-typescript ../docs/openapi.yaml -o src/api-types.gen.ts",
+    "predev": "npm run generate:api",
     "dev": "vite",
+    "predev:mock": "npm run generate:api",
     "dev:mock": "vite --mode mock",
+    "prebuild": "npm run generate:api",
     "build": "tsc --noEmit && vite build",
+    "pretypecheck": "npm run generate:api",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview"
   },
@@ -19,10 +24,14 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
+    "openapi-typescript": "6.7.6",
     "typescript": "7.0.2",
     "vite": "8.4.0"
   },
   "volta": {
     "extends": "../package.json"
+  },
+  "overrides": {
+    "undici": "7.30.2"
   }
 }

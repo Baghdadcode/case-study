@@ -1,27 +1,18 @@
-// Types and calls for the Card API. Source of truth: ../docs/openapi.yaml
+// Types and calls for the Card API. The types come from ../docs/openapi.yaml via
+// src/api-types.gen.ts (npm run generate:api), so they can't drift from the contract.
 
-export type Money = { amount: number; currency: string };
-export type CardStatus = 'INACTIVE' | 'ACTIVE' | 'FROZEN' | 'BLOCKED';
+import type { components } from './api-types.gen';
 
-export type Card = {
-  id: string;
-  name: string;
-  companyId: string;
-  maskedNumber: string;
-  status: CardStatus;
-  spend: { limit: Money; spent: Money; remaining: Money; periodStart: string; periodEnd: string };
-  nextInvoice: { amount: Money; dueDate: string; status: 'DUE' | 'OVERDUE' } | null;
-};
+type Schemas = components['schemas'];
 
-export type Transaction = {
-  id: string;
-  date: string;
-  merchant: string;
-  amount: Money;
-  status: 'PENDING' | 'SETTLED' | 'DECLINED' | 'REFUNDED';
-};
-
-export type TransactionPage = { items: Transaction[]; totalCount: number; nextCursor: string | null };
+export type Money = Schemas['Money'];
+export type CardStatus = Schemas['CardStatus'];
+export type InvoiceStatus = Schemas['InvoiceStatus'];
+export type Card = Schemas['Card'];
+export type CardList = Schemas['CardList'];
+export type TransactionStatus = Schemas['TransactionStatus'];
+export type Transaction = Schemas['Transaction'];
+export type TransactionPage = Schemas['TransactionPage'];
 
 /** An RFC 9457 problem response, or a network failure. */
 export class ApiError extends Error {
@@ -53,7 +44,7 @@ async function call<T>(userId: string, path: string, init?: RequestInit): Promis
 }
 
 export const api = {
-  listCards: (userId: string) => call<{ items: Card[] }>(userId, '/cards'),
+  listCards: (userId: string) => call<CardList>(userId, '/cards'),
 
   listTransactions: (userId: string, cardId: string, limit: number, cursor?: string) => {
     const q = new URLSearchParams({ limit: String(limit) });

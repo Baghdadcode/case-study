@@ -88,3 +88,25 @@ jobs:
       - run: docker build -t card-api .
       - name: Image contains the Lambda Web Adapter and the RDS CA bundle
         run: docker run --rm --entrypoint sh card-api -c 'test -x /opt/extensions/lambda-adapter && test -s /etc/ssl/certs/rds-global-bundle.pem'
+
+  demo:
+    name: Demo app (generated API types, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: demo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: demo/package-lock.json
+      - run: npm ci
+      # Fails when docs/openapi.yaml changed but src/api-types.gen.ts wasn't regenerated and committed.
+      - name: Generated API types match docs/openapi.yaml
+        run: |
+          npm run generate:api
+          git diff --exit-code -- src/api-types.gen.ts
+      - run: npm run build

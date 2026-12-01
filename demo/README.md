@@ -1,6 +1,6 @@
 # Card overview demo
 
-this is strictly for demo purposes
+This is strictly for demo purposes.
 
 A small React + Vite web app that renders the card overview screen from the design, using the
 Card API. It is a demo client for the case study, not part of the backend.
@@ -21,6 +21,14 @@ Without Docker, use the Prism mock instead. Run `npm run mock` in the repo root,
 Vite forwards `/api` to the backend ([vite.config.ts](vite.config.ts)). The browser only
 talks to Vite, so the API needs no CORS setup.
 
+## API types
+
+The response types are generated from [`../docs/openapi.yaml`](../docs/openapi.yaml) into
+`src/api-types.gen.ts` (with [openapi-typescript](https://openapi-ts.dev)), so the demo can't drift
+from the contract. `dev`, `dev:mock`, `build` and `typecheck` regenerate the file first; to do it by
+hand, run `npm run generate:api`. Commit the result: CI fails if the spec changed and the file wasn't
+regenerated.
+
 ## What it shows
 
 - The two demo users from the root README. Switch between them with the buttons above the phone.
@@ -36,7 +44,8 @@ Menu, the invoice and spend chevrons, and "Contact support" are placeholders.
 
 ## Files
 
-- `src/api.ts`: types (from `../docs/openapi.yaml`) and fetch calls
+- `src/api-types.gen.ts`: generated from `../docs/openapi.yaml`, don't edit by hand
+- `src/api.ts`: type names taken from the generated file, and the fetch calls
 - `src/format.ts`: money in öre to "5 400 kr", dates
 - `src/App.tsx`: data loading, user switcher, errors
 - `src/Overview.tsx`, `src/TransactionsView.tsx`, `src/TransactionRow.tsx`: the screens
