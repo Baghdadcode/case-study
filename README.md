@@ -2,6 +2,13 @@
 
 [![CI](https://github.com/Baghdadcode/case-study/actions/workflows/ci.yml/badge.svg)](https://github.com/Baghdadcode/case-study/actions/workflows/ci.yml)
 
+## The two tasks
+
+- **Task 1: collaboration between frontend and backend.** Slides:
+  [`docs/task1-presentation.pdf`](docs/task1-presentation.pdf) · written version:
+  [`docs/collaboration.md`](docs/collaboration.md)
+- **Task 2: the API for the card overview screen.** The rest of this README.
+
 Backend for the mobile **card overview** screen: a card selector labelled with the company name, the
 "Invoice due" badge, *Remaining spend 5 400 / 10 000 kr*, the latest 3 transactions with
 "54 more items", and the **Activate card** button.

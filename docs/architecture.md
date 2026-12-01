@@ -195,6 +195,42 @@ next to it; the spend calculation stays the same.
 - `GET /cards` is **one query** for all of the user's cards, with two `LEFT JOIN LATERAL`s (the spend
   sum and the next invoice), so there is no N+1.
 
+### How the spend total scales
+
+Today `spent` is summed from the transactions on every `GET /cards`. That's deliberate: there is
+no second copy of the number that can drift, and the sum is cheap. The lateral query reads only
+the card's rows for the current month, through the `(card_id, created_at DESC, id DESC)` index.
+A business card with a few hundred transactions a month costs a few hundred index entries per
+request, well under a millisecond of work.
+
+It stops being cheap when one user sees many busy cards. `GET /cards` sums every card the user
+can access, so an admin of a company with 200 cards at 2 000 transactions a month reads 400 000
+rows per request. I'd go up these steps one at a time, and only when the p95 of `GET /cards` says
+so:
+
+1. **Index-only sum.** Add the summed columns to the existing index:
+   `(card_id, created_at DESC, id DESC) INCLUDE (amount_minor, status)`. Postgres can then answer
+   the sum from the index alone, without visiting the table rows. It's one migration and no code
+   change.
+2. **A running total per card and month.** A `card_spend_monthly (card_id, period_start,
+   spent_minor)` table, updated in the same database transaction that writes or changes a
+   transaction (`INSERT … ON CONFLICT DO UPDATE SET spent_minor = spent_minor + $delta`). A status
+   change counts too: PENDING → DECLINED subtracts the amount again. `GET /cards` then reads one
+   row per card, however busy the card is. The month is the Stockholm month of `created_at`, the
+   same rule as today, so the numbers don't change.
+3. **Keep the live sum as the check.** A nightly job compares each running total with the `SUM`
+   over the transactions and alerts on any difference. The running total is a cache; the
+   transactions stay the source of truth.
+
+I would not use a materialized view (a refresh recomputes everything and lags in between) or a
+Redis cache in front of `/cards` (every transaction has to invalidate it, and a stale spend figure
+on a card screen is worse than a slow one).
+
+In a real card setup there is one more option: the card processor already keeps an
+"available to spend" figure, because it needs one to approve or decline at the till. If that
+system is reachable, the API should read the number from there instead of keeping its own, so
+the app shows exactly what the card network will enforce.
+
 ### Invoice status: overdue from the day after the due date
 
 `nextInvoice` is the earliest unpaid invoice, and its `status` is `OVERDUE` if billing has marked it so
