@@ -52,6 +52,7 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
   background: var(--block); box-shadow: 0 2px 4px rgba(0,0,0,.18); padding: 6px 14px; font-size: 13px;
   display: flex; gap: 8px; align-items: center;
 }
+.invoice-tab.overdue { background: #fbe9e8; color: var(--bad); font-weight: 600; }
 .card-visual {
   position: relative; border-radius: var(--radius); min-height: 130px; padding: 30px 20px 18px;
   color: #fff; background: linear-gradient(135deg, #3d4650, #1d2126);

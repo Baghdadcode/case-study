@@ -16,9 +16,12 @@ export const SpendSummarySchema = z.object({
   periodEnd: IsoDate,
 });
 
+export const InvoiceStatusSchema = z.enum(['DUE', 'OVERDUE']);
+
 export const InvoiceSchema = z.object({
   amount: MoneySchema,
   dueDate: IsoDate,
+  status: InvoiceStatusSchema,
 });
 
 export const CardSchema = z.object({

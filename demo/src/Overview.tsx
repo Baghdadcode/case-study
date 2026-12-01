@@ -53,8 +53,9 @@ export function Overview({ userId, cards, card, preview, onSelectCard, onCardUpd
 
       <section className="card-area" aria-label="Card">
         {card.nextInvoice && (
-          <div className="invoice-tab">
-            Invoice due · {money(card.nextInvoice.amount)} · {shortDate(card.nextInvoice.dueDate)}
+          <div className={card.nextInvoice.status === 'OVERDUE' ? 'invoice-tab overdue' : 'invoice-tab'}>
+            {card.nextInvoice.status === 'OVERDUE' ? 'Invoice overdue' : 'Invoice due'} ·{' '}
+            {money(card.nextInvoice.amount)} · {shortDate(card.nextInvoice.dueDate)}
             <span className="chev" aria-hidden>›</span>
           </div>
         )}

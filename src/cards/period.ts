@@ -33,7 +33,20 @@ export function stockholmMonth(now: Date): SpendPeriod {
   };
 }
 
-function partValue(parts: Intl.DateTimeFormatPart[], type: 'year' | 'month'): string {
+const dateInStockholm = new Intl.DateTimeFormat('en-CA', {
+  timeZone: SPEND_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** Today's calendar date in Stockholm (YYYY-MM-DD), e.g. to tell whether an invoice is overdue. */
+export function stockholmDate(now: Date): string {
+  const parts = dateInStockholm.formatToParts(now);
+  return isoDate(Number(partValue(parts, 'year')), Number(partValue(parts, 'month')), Number(partValue(parts, 'day')));
+}
+
+function partValue(parts: Intl.DateTimeFormatPart[], type: 'year' | 'month' | 'day'): string {
   const part = parts.find((p) => p.type === type);
   if (!part) throw new Error(`Could not determine ${type} in ${SPEND_TIME_ZONE}`);
   return part.value;

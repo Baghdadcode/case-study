@@ -72,6 +72,7 @@ paths:
                     nextInvoice:
                       amount: { amount: 312000, currency: SEK }
                       dueDate: '2026-12-15'
+                      status: DUE
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
@@ -94,7 +95,7 @@ paths:
         - name: limit
           in: query
           required: false
-          description: Page size.
+          description: Page size, as plain decimal digits. `2.0`, `1e1`, `+2` or an empty value is a `400`.
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
         - name: cursor
           in: query
@@ -176,6 +177,7 @@ paths:
                 nextInvoice:
                   amount: { amount: 312000, currency: SEK }
                   dueDate: '2026-12-15'
+                  status: DUE
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -384,11 +386,21 @@ components:
     Invoice:
       type: object
       description: The earliest unpaid (DUE or OVERDUE) invoice for the card.
-      required: [amount, dueDate]
+      required: [amount, dueDate, status]
       additionalProperties: false
       properties:
         amount: { $ref: '#/components/schemas/Money' }
         dueDate: { type: string, format: date, example: '2026-12-15' }
+        status: { $ref: '#/components/schemas/InvoiceStatus' }
+
+    InvoiceStatus:
+      type: string
+      enum: [DUE, OVERDUE]
+      description: |
+        - `DUE`: not paid yet; `dueDate` is today or later (Europe/Stockholm).
+        - `OVERDUE`: not paid and `dueDate` has passed. An invoice counts as overdue from the
+          day after its due date, even before the billing system marks it so.
+        Paid invoices are never returned.
 
     Card:
       type: object

@@ -58,7 +58,7 @@ describe('authentication', () => {
   it('accepts an upper-case UUID (normalised to lower case)', async () => {
     const res = await request(createTestApp()).get('/api/v1/cards').set('x-user-id', USER_A.toUpperCase());
     expect(res.status).toBe(200);
-    expect(listForUser).toHaveBeenCalledWith(USER_A, expect.anything());
+    expect(listForUser).toHaveBeenCalledWith(USER_A, expect.anything(), expect.anything());
   });
 });
 

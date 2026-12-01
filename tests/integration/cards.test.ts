@@ -34,7 +34,7 @@ describe('GET /api/v1/cards', () => {
         remaining: { amount: 540_000, currency: 'SEK' },
       },
       // The PAID invoice is skipped; the next unpaid one is shown.
-      nextInvoice: { amount: { amount: 312_000, currency: 'SEK' } },
+      nextInvoice: { amount: { amount: 312_000, currency: 'SEK' }, status: 'DUE' },
     });
     expect(card.spend.periodStart).toMatch(/^\d{4}-\d{2}-01$/);
   });
@@ -63,5 +63,33 @@ describe('GET /api/v1/cards', () => {
   it('400 for an unexpected query parameter', async () => {
     const res = await request(app).get('/api/v1/cards?companyId=x').set('x-user-id', USER_A).expect(400);
     expect(res.body.errors).toEqual([{ location: 'query', path: 'companyId', message: 'Unknown field.' }]);
+  });
+});
+
+describe('nextInvoice.status', () => {
+  // Card B has no invoice in the seed; each case gives it one, relative to today in Stockholm.
+  const INVOICE = 'e1000000-0000-4000-8000-0000000000b1';
+
+  async function invoiceStatusFor(dueInDays: number, stored: 'DUE' | 'OVERDUE'): Promise<string> {
+    await pool.query(
+      `INSERT INTO invoices (id, card_id, amount_minor, currency, due_date, status)
+       VALUES ($1, $2, 10000, 'SEK', (now() AT TIME ZONE 'Europe/Stockholm')::date + $3::int, $4)`,
+      [INVOICE, CARD_B, dueInDays, stored],
+    );
+    try {
+      const res = await request(app).get('/api/v1/cards').set('x-user-id', USER_B).expect(200);
+      return res.body.items[0].nextInvoice.status;
+    } finally {
+      await pool.query('DELETE FROM invoices WHERE id = $1', [INVOICE]);
+    }
+  }
+
+  it.each([
+    ['due in the future', 10, 'DUE', 'DUE'],
+    ['due today', 0, 'DUE', 'DUE'],
+    ['past its due date but not yet marked by billing', -1, 'DUE', 'OVERDUE'],
+    ['marked OVERDUE by billing', -5, 'OVERDUE', 'OVERDUE'],
+  ] as const)('%s', async (_label, dueInDays, stored, expected) => {
+    expect(await invoiceStatusFor(dueInDays, stored)).toBe(expected);
   });
 });

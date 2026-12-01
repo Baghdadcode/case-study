@@ -1,6 +1,6 @@
 import { type Queryable, pool } from '../shared/db/db.js';
 import { SPEND_TIME_ZONE, type SpendPeriod } from './period.js';
-import type { Card, CardStatus } from './card.model.js';
+import type { Card, CardStatus, InvoiceStatus } from './card.model.js';
 
 interface CardRow {
   id: string;
@@ -14,6 +14,7 @@ interface CardRow {
   invoice_amount_minor: number | null;
   invoice_currency: string | null;
   invoice_due_date: string | null;
+  invoice_status: InvoiceStatus | null;
 }
 
 // One round trip for all of the user's cards (no N+1 queries).
@@ -37,7 +38,8 @@ const cardSelectSql = (where: string): string => `
          COALESCE(spend.spent_minor, 0)   AS spent_minor,
          inv.amount_minor                 AS invoice_amount_minor,
          inv.currency                     AS invoice_currency,
-         inv.due_date::text               AS invoice_due_date
+         inv.due_date::text               AS invoice_due_date,
+         inv.status                       AS invoice_status
   FROM cards c
   JOIN company_members m ON m.company_id = c.company_id AND m.user_id = $1
   JOIN companies co      ON co.id = c.company_id
@@ -50,7 +52,9 @@ const cardSelectSql = (where: string): string => `
       AND t.created_at <  ($3::date::timestamp AT TIME ZONE '${SPEND_TIME_ZONE}')
   ) spend ON true
   LEFT JOIN LATERAL (
-    SELECT i.amount_minor, i.currency, i.due_date
+    -- $4 is today in Stockholm: past its due date is OVERDUE even before billing marks it.
+    SELECT i.amount_minor, i.currency, i.due_date,
+           CASE WHEN i.status = 'OVERDUE' OR i.due_date < $4::date THEN 'OVERDUE' ELSE 'DUE' END AS status
     FROM invoices i
     WHERE i.card_id = c.id AND i.status IN ('DUE', 'OVERDUE')
     ORDER BY i.due_date, i.id
@@ -60,7 +64,7 @@ const cardSelectSql = (where: string): string => `
 `;
 
 const LIST_FOR_USER_SQL = cardSelectSql('ORDER BY co.name, c.last4, c.id');
-const FIND_FOR_USER_SQL = cardSelectSql('WHERE c.id = $4');
+const FIND_FOR_USER_SQL = cardSelectSql('WHERE c.id = $5');
 
 // Atomic and user-scoped: the status check and the update are one statement, so two
 // concurrent activations can't both "win" (the second waits for the row lock, re-checks
@@ -80,14 +84,21 @@ const ACTIVATE_SQL = `
 // Every method is scoped to the user. `db` defaults to the pool; pass a transaction's
 // client (withTransaction) to run the query inside that transaction.
 export const cardsRepository = {
-  async listForUser(userId: string, period: SpendPeriod, db: Queryable = pool): Promise<Card[]> {
-    const result = await db.query<CardRow>(LIST_FOR_USER_SQL, [userId, period.start, period.nextStart]);
+  // today: Stockholm calendar date (YYYY-MM-DD), for the invoice status.
+  async listForUser(userId: string, period: SpendPeriod, today: string, db: Queryable = pool): Promise<Card[]> {
+    const result = await db.query<CardRow>(LIST_FOR_USER_SQL, [userId, period.start, period.nextStart, today]);
     return result.rows.map(toCard);
   },
 
   // One card, or null if it doesn't exist OR the user can't access it (same answer on purpose).
-  async findForUser(userId: string, cardId: string, period: SpendPeriod, db: Queryable = pool): Promise<Card | null> {
-    const result = await db.query<CardRow>(FIND_FOR_USER_SQL, [userId, period.start, period.nextStart, cardId]);
+  async findForUser(
+    userId: string,
+    cardId: string,
+    period: SpendPeriod,
+    today: string,
+    db: Queryable = pool,
+  ): Promise<Card | null> {
+    const result = await db.query<CardRow>(FIND_FOR_USER_SQL, [userId, period.start, period.nextStart, today, cardId]);
     const row = result.rows[0];
     return row ? toCard(row) : null;
   },
@@ -110,8 +121,16 @@ function toCard(row: CardRow): Card {
     currency: row.currency,
     spentMinor: row.spent_minor,
     nextInvoice:
-      row.invoice_amount_minor !== null && row.invoice_currency !== null && row.invoice_due_date !== null
-        ? { amountMinor: row.invoice_amount_minor, currency: row.invoice_currency, dueDate: row.invoice_due_date }
+      row.invoice_amount_minor !== null &&
+      row.invoice_currency !== null &&
+      row.invoice_due_date !== null &&
+      row.invoice_status !== null
+        ? {
+            amountMinor: row.invoice_amount_minor,
+            currency: row.invoice_currency,
+            dueDate: row.invoice_due_date,
+            status: row.invoice_status,
+          }
         : null,
   };
 }

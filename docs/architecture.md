@@ -28,7 +28,7 @@ Every element of the card overview screen and where its data comes from:
 | On the screen | Call | Field(s) | Notes |
 |---|---|---|---|
 | Company selector ("Company AB") | `GET /cards` | `name`, `companyId`, `maskedNumber` | One entry per card, labelled with its company. `maskedNumber` tells two cards of one company apart |
-| "Invoice due" badge | `GET /cards` | `nextInvoice.amount`, `nextInvoice.dueDate` | `null` when nothing is due, so the app hides the badge |
+| "Invoice due" badge | `GET /cards` | `nextInvoice.amount`, `nextInvoice.dueDate`, `nextInvoice.status` | `null` when nothing is due, so the app hides the badge. `status: OVERDUE` lets it say "Invoice overdue" instead |
 | Card image | `GET /cards` | `maskedNumber`, `status` | `•••• 4821`, ready to show. The full card number is never stored |
 | "Remaining spend 5 400/10 000 kr" | `GET /cards` | `spend.remaining`, `spend.limit` | Worked out on the server: limit minus this month's spend, never below 0 |
 | "based on your set limit" | `GET /cards` | `spend.periodStart`, `spend.periodEnd` | Which month the figure covers (calendar month, Stockholm time) |
@@ -195,6 +195,13 @@ next to it; the spend calculation stays the same.
 - `GET /cards` is **one query** for all of the user's cards, with two `LEFT JOIN LATERAL`s (the spend
   sum and the next invoice), so there is no N+1.
 
+### Invoice status: overdue from the day after the due date
+
+`nextInvoice` is the earliest unpaid invoice, and its `status` is `OVERDUE` if billing has marked it so
+**or** its due date is before today in Stockholm. Billing systems usually flip statuses in a batch;
+without the date check the app would still say "Invoice due" the morning after the due date. Today's
+date comes from the same clock read as the spend period, so the two can't disagree around midnight.
+
 ### Transactions: keyset (cursor) pagination
 
 - **The cursor is the sort key of the last row shown:** `(created_at, id)`, base64url-encoded JSON.
@@ -233,6 +240,8 @@ body (only none or `{}`), so a client can't send a status of its choosing.
 
 - **Incoming:** strict Zod objects. An unknown query parameter or body field is a `400` that names the
   field, and a route that declares no query rejects any query. IDs must be UUIDs (lower-cased).
+  Numbers in the query are plain digits: `?limit=2.0`, `1e1`, `0x3`, `+2` and an empty `?limit=` are
+  `400`s, not silently read as 2, 10, 3, 2 and 0 the way `Number()` would.
 - **Outgoing:** every response passes through a Zod schema that **strips unknown keys**. A column
   added to a query later can't leak into a response by accident. A value that breaks the contract
   (say a negative `remaining`) throws and becomes a `500` instead of reaching the client.
@@ -364,10 +373,10 @@ registers as an extension, so that needs a deploy to a dev account: `sam deploy`
 
 ## Testing
 
-110 tests, about 5 s (`npm test`):
+124 tests, about 5 s (`npm test`):
 
-- **Unit (53):** pure logic, the HTTP layer and the AWS secret handling, with fake dependencies and no database.
-- **Integration (57):** the real app on a real Postgres database (`cards_test`, recreated per run,
+- **Unit (57):** pure logic, the HTTP layer and the AWS secret handling, with fake dependencies and no database.
+- **Integration (67):** the real app on a real Postgres database (`cards_test`, recreated per run,
   re-seeded per file).
 - **Contract:** produces every documented operation/status pair (23) and validates status, content
   type, body and headers against `openapi.yaml`. The last test fails if any documented response

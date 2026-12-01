@@ -33,7 +33,6 @@ an AWS SAM template for the API stack ([`infra/template.yaml`](../infra/template
 | Item | Notes |
 |---|---|
 | **Freeze / unfreeze a card** | `POST /cards/{cardId}/disable` and `/enable` (ACTIVE ⇄ FROZEN). Same pattern as activate: atomic conditional update, user-scoped, audited, idempotent. Probably restricted to OWNER/ADMIN via `company_members.role`. |
-| **Invoice status in the response** | Add `status: DUE \| OVERDUE` to `nextInvoice` so the app can show "Invoice overdue" differently from "Invoice due". |
 | **Invoice module** | List invoices, invoice details, and payment status. |
 | **Company-level transactions** | All transactions across a company's cards, for users who manage several cards. |
 | **Transaction filters** | Date range, status and merchant search, added to the cursor query with suitable indexes. |

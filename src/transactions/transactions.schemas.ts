@@ -22,9 +22,17 @@ const CursorParam = z
     return cursor;
   });
 
+// Plain decimal digits only. z.coerce.number() would accept "2.0", "1e1", "0x3", "+2" and " 2",
+// and turn an empty value into 0 with a misleading "too small" message.
+const LIMIT_MESSAGE = `Must be a whole number from 1 to ${MAX_PAGE_SIZE}.`;
+const LimitParam = z
+  .string()
+  .regex(/^[0-9]+$/, LIMIT_MESSAGE)
+  .transform(Number)
+  .pipe(z.number().int().min(1, LIMIT_MESSAGE).max(MAX_PAGE_SIZE, LIMIT_MESSAGE));
+
 export const TransactionsQuery = z.strictObject({
-  // Query values arrive as strings; coerce, then enforce an integer in range.
-  limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
+  limit: LimitParam.default(DEFAULT_PAGE_SIZE),
   cursor: CursorParam.optional(),
 });
 

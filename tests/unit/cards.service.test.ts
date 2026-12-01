@@ -30,7 +30,7 @@ function card(overrides: Partial<Card> = {}): Card {
     spendLimitMinor: 1_000_000,
     currency: 'SEK',
     spentMinor: 460_000,
-    nextInvoice: { amountMinor: 312_000, currency: 'SEK', dueDate: '2026-12-15' },
+    nextInvoice: { amountMinor: 312_000, currency: 'SEK', dueDate: '2026-12-15', status: 'DUE' },
     ...overrides,
   };
 }
@@ -69,7 +69,7 @@ describe('listCards', () => {
         periodStart: '2026-11-01',
         periodEnd: '2026-11-30',
       },
-      nextInvoice: { amount: { amount: 312_000, currency: 'SEK' }, dueDate: '2026-12-15' },
+      nextInvoice: { amount: { amount: 312_000, currency: 'SEK' }, dueDate: '2026-12-15', status: 'DUE' },
     });
   });
 
@@ -87,6 +87,19 @@ describe('listCards', () => {
   it('returns nextInvoice null when nothing is due', async () => {
     const { dto } = await listOne(card({ nextInvoice: null }));
     expect(dto.nextInvoice).toBeNull();
+  });
+
+  it('passes the invoice status through', async () => {
+    const overdue = { amountMinor: 312_000, currency: 'SEK', dueDate: '2026-11-10', status: 'OVERDUE' as const };
+    const { dto } = await listOne(card({ nextInvoice: overdue }));
+    expect(dto.nextInvoice?.status).toBe('OVERDUE');
+  });
+
+  it("asks the repository with today's Stockholm date, from the same clock read as the period", async () => {
+    vi.setSystemTime(new Date('2026-11-30T23:30:00Z')); // already 1 December in Stockholm
+    const listForUser = vi.spyOn(cardsRepository, 'listForUser').mockResolvedValue([card()]);
+    await listCards(USER);
+    expect(listForUser.mock.calls[0]?.[2]).toBe('2026-12-01');
   });
 
   it('uses the current Stockholm month', async () => {

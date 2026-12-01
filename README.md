@@ -76,9 +76,9 @@ Needs Node 24 (pinned with [Volta](https://volta.sh): `volta install node` picks
 
 ```bash
 npm ci
-npm test                  # all 110 tests, about 5 s
-npm run test:unit         # 53 tests, no database needed
-npm run test:integration  # 57 tests against a separate cards_test database
+npm test                  # all 124 tests, about 5 s
+npm run test:unit         # 57 tests, no database needed
+npm run test:integration  # 67 tests against a separate cards_test database
 npm run typecheck
 npm run check:openapi     # validates docs/openapi.yaml itself (refs, schemas, examples)
 npm run lint              # ESLint, type-aware (no-floating-promises, no-misused-promises, ...)

@@ -3,10 +3,13 @@
 
 export type CardStatus = 'INACTIVE' | 'ACTIVE' | 'FROZEN' | 'BLOCKED';
 
+export type InvoiceStatus = 'DUE' | 'OVERDUE';
+
 export interface NextInvoice {
   amountMinor: number;
   currency: string;
   dueDate: string; // YYYY-MM-DD
+  status: InvoiceStatus; // OVERDUE also when still DUE in the database but past dueDate
 }
 
 export interface Card {

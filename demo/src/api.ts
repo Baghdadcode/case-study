@@ -10,7 +10,7 @@ export type Card = {
   maskedNumber: string;
   status: CardStatus;
   spend: { limit: Money; spent: Money; remaining: Money; periodStart: string; periodEnd: string };
-  nextInvoice: { amount: Money; dueDate: string } | null;
+  nextInvoice: { amount: Money; dueDate: string; status: 'DUE' | 'OVERDUE' } | null;
 };
 
 export type Transaction = {
