@@ -105,7 +105,7 @@ container. The audit covers production dependencies only: dev tools like Prism n
   through all 57 transactions at several page sizes, rows with identical timestamps, cross-user
   404s, activating twice and 20 times at once (exactly one audit row), and a rollback when the
   audit write fails.
-- **Contract:** makes the app produce **every response documented in `openapi.yaml`** (23
+- **Contract:** makes the app produce **every response documented in `openapi.yaml`** (21
   operation/status pairs) and validates status, content type, body and headers against the spec.
   A final test fails if any documented response wasn't exercised.
 

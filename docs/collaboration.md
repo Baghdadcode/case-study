@@ -46,7 +46,7 @@ a small PR to `openapi.yaml`, reviewed like code, and both sides pick it up from
 |---|---|---|
 | API defined too late | The contract is the first deliverable of a feature, not a by-product | [`openapi.yaml`](openapi.yaml) was written before any endpoint code |
 | Frontend waits for the backend | The frontend starts on a mock the day the contract is merged | `npm run mock` starts a mock server (Prism) from `openapi.yaml`, with no database: it returns the documented examples, and `Prefer: code=409` returns an error |
-| Spec and code drift apart | Automated contract test in CI | The contract test makes the app produce all 23 documented responses and validates them; a final test fails if one is missing |
+| Spec and code drift apart | Automated contract test in CI | The contract test makes the app produce all 21 documented responses and validates them; a final test fails if one is missing |
 | Few people can design APIs | Shared conventions + a reference project, so design is mostly applying rules | The conventions at the top of `openapi.yaml`; `src/` uses the same folder pattern for every feature |
 | PMs can't describe the technical side | PMs fill in a plain-language brief; backend turns it into the contract | The [screen-to-API table](architecture.md#from-screen-to-api) is exactly that translation |
 | Less experienced developers need guidance | The contract + a feature template tell them *what* to build and *where* | One feature = one folder with routes, service, repository and schemas |
