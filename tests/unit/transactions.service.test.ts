@@ -36,7 +36,7 @@ describe('listTransactions', () => {
     const data = rows(5);
     const repo = repositoryWith(5, data);
 
-    const page = await listTransactions({ userId: USER, cardId: CARD, limit: 3 });
+    const page = await listTransactions(USER, CARD, { limit: 3 });
 
     expect(repo.listForCard).toHaveBeenCalledWith(USER, CARD, 4, undefined);
     expect(page.items.map((t) => t.merchant)).toEqual(['Merchant 1', 'Merchant 2', 'Merchant 3']);
@@ -46,14 +46,14 @@ describe('listTransactions', () => {
 
   it('returns nextCursor null on the last page', async () => {
     repositoryWith(3, rows(3));
-    const page = await listTransactions({ userId: USER, cardId: CARD, limit: 3 });
+    const page = await listTransactions(USER, CARD, { limit: 3 });
     expect(page.items).toHaveLength(3);
     expect(page.nextCursor).toBeNull();
   });
 
   it('maps rows to the API shape', async () => {
     repositoryWith(1, rows(1));
-    const page = await listTransactions({ userId: USER, cardId: CARD, limit: 20 });
+    const page = await listTransactions(USER, CARD, { limit: 20 });
     expect(page.items[0]).toEqual({
       id: '7a000000-0000-4000-8000-000000000001',
       date: '2026-11-28T12:00:00.000Z',
@@ -65,7 +65,7 @@ describe('listTransactions', () => {
 
   it('gives 404 when the card is unknown or not the user’s, without reading transactions', async () => {
     const repo = repositoryWith(null, rows(3));
-    await expect(listTransactions({ userId: USER, cardId: CARD, limit: 3 })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(listTransactions(USER, CARD, { limit: 3 })).rejects.toBeInstanceOf(NotFoundError);
     expect(repo.listForCard).not.toHaveBeenCalled();
   });
 });

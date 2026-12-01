@@ -1,0 +1,73 @@
+# This is just a sketch on how the serverless code would look like
+
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Card API (Express on Lambda, API Gateway HTTP API, RDS Proxy)
+
+Parameters:
+  PrivateSubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Private subnets that can reach RDS Proxy and Secrets Manager (VPC endpoint or NAT)
+  LambdaSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Security group the proxy allows on port 5432
+  DbProxyEndpoint:
+    Type: String
+    Description: RDS Proxy endpoint hostname
+  DbName:
+    Type: String
+    Default: cards
+  DbSecretArn:
+    Type: String
+    Description: ARN of the RDS-managed Secrets Manager secret (username/password)
+
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 50
+        ThrottlingBurstLimit: 100
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../dist-lambda
+      Handler: lambda.handler
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 10
+      VpcConfig:
+        SubnetIds: !Ref PrivateSubnetIds
+        SecurityGroupIds: [!Ref LambdaSecurityGroupId]
+      Environment:
+        Variables:
+          NODE_ENV: production
+          LOG_LEVEL: info
+          NODE_OPTIONS: --enable-source-maps
+          NODE_EXTRA_CA_CERTS: /var/runtime/ca-cert.pem
+          DB_SECRET_ARN: !Ref DbSecretArn
+          DB_HOST: !Ref DbProxyEndpoint
+          DB_NAME: !Ref DbName
+          DB_POOL_MAX: '1'
+          TRUST_PROXY: '1'
+      Policies:
+        - AWSSecretsManagerGetSecretValuePolicy:
+            SecretArn: !Ref DbSecretArn
+      Events:
+        All:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+
+  ApiFunctionLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${ApiFunction}
+      RetentionInDays: 30
+
+Outputs:
+  ApiUrl:
+    Description: Base URL, e.g. <ApiUrl>api/v1/cards
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/

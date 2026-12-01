@@ -32,6 +32,8 @@ jobs:
         run: npm run check:openapi
       - name: Build
         run: npm run build
+      - name: Build the Lambda bundle
+        run: npm run build:lambda
       # Production dependencies only: dev tools (Prism, Vitest...) never ship in the image.
       - name: npm audit (production dependencies)
         run: npm audit --omit=dev

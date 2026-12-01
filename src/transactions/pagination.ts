@@ -21,6 +21,27 @@ const CursorPayload = z.strictObject({
   id: z.uuid(),
 });
 
+/** What the client asked for: page size, and where the previous page ended (none for the first page). */
+export interface PageRequest {
+  limit: number;
+  cursor?: Cursor | undefined;
+}
+
+/**
+ * Turns up to limit + 1 rows (newest first) into one page. The caller fetches one row more than
+ * the page size: if that extra row exists there is a next page, and the cursor points at the
+ * last row shown. Saves a second query just to ask "is there more?".
+ */
+export function toPage<T extends { id: string; cursorCreatedAt: string }>(
+  rows: T[],
+  limit: number,
+): { items: T[]; nextCursor: string | null } {
+  const items = rows.slice(0, limit);
+  const last = items.at(-1);
+  const hasMore = rows.length > limit;
+  return { items, nextCursor: hasMore && last ? encodeCursor({ createdAt: last.cursorCreatedAt, id: last.id }) : null };
+}
+
 export function encodeCursor(cursor: Cursor): string {
   return Buffer.from(JSON.stringify({ createdAt: cursor.createdAt, id: cursor.id }), 'utf8').toString('base64url');
 }

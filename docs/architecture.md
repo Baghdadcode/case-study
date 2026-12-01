@@ -18,7 +18,7 @@ flowchart LR
 
 One stateless API process in front of one Postgres database. Both ports are bound to `127.0.0.1`
 only. The API holds no session state, so it can run as several instances or as a Lambda function
-later (see [future work](future-work.md#path-to-aws)). `createApp()` builds the Express app
+(see [Running on AWS](#running-on-aws)). `createApp()` builds the Express app
 without starting it; `server.ts` starts it, and the tests use the same app through supertest.
 
 ## From screen to API
@@ -114,7 +114,7 @@ cards → audit (activation writes an audit row). Inside each feature there are 
 ```
 
 Each service file exports one plain function per endpoint and takes only the request's own
-inputs: `listCards(userId)`, `activateCard(userId, cardId)`, `listTransactions({ userId, cardId, limit, cursor })`.
+inputs: `listCards(userId)`, `activateCard(userId, cardId)`, `listTransactions(userId, cardId, { limit, cursor })`.
 The `userId` comes from the authenticated user (`req.user`), set by the auth middleware.
 
 Services import what they need directly. Repositories are exported objects (`cardsRepository`,
@@ -267,11 +267,78 @@ dates transactions relative to *now*, so the current-month numbers are right on 
 persistent volume would freeze them in the month the volume was created. The cost: activations reset
 on restart, which suits a demo but not production.
 
+## Running on AWS
+
+The same app runs as a container or as a Lambda function. Only the entry point differs:
+
+| Entry point | Runs on | What it adds around `createApp()` |
+|---|---|---|
+| [`server.ts`](../src/server.ts) | Docker Compose today; ECS Fargate in AWS | `listen()`, graceful shutdown on SIGTERM |
+| [`lambda.ts`](../src/lambda.ts) | AWS Lambda behind an API Gateway HTTP API | the [serverless-express](https://github.com/CodeGenieApp/serverless-express) adapter, and the database URL from Secrets Manager at cold start |
+
+Routes, middleware, validation, SQL and error format are shared. A request arriving through API
+Gateway gets the same `401`, `no-store` and `traceId` as one through Docker (covered by
+[`lambda.test.ts`](../tests/unit/lambda.test.ts)).
+
+```mermaid
+flowchart LR
+  app["Mobile app"] -- "HTTPS + JWT" --> apigw["API Gateway (HTTP API)<br/>JWT authorizer · throttling · WAF"]
+  apigw --> fn["Lambda (Node 22, arm64)<br/>src/lambda.ts → createApp()"]
+  subgraph vpc["VPC, private subnets"]
+    fn -- "1 connection per instance<br/>TLS (verify-full)" --> proxy["RDS Proxy"]
+    proxy --> rds[("RDS PostgreSQL<br/>KMS-encrypted")]
+  end
+  fn -. "cold start: read secret" .-> sm["Secrets Manager"]
+```
+
+### What changes on Lambda
+
+| Concern | Container (`server.ts`) | Lambda (`lambda.ts` + [`infra/template.yaml`](../infra/template.yaml)) |
+|---|---|---|
+| DB connections | A pool of 10 per process | `DB_POOL_MAX=1`: an instance serves one request at a time. **RDS Proxy** shares connections across instances, so a traffic spike can't exhaust Postgres. The integration suite passes with a single connection, so no code path needs two at once |
+| DB password | `DATABASE_URL` from the environment | Read from **Secrets Manager** once per cold start and combined with the proxy endpoint. The function's configuration holds only the secret's ARN |
+| TLS to the DB | Local Docker network | `sslmode=verify-full` against the RDS CA bundle in the Lambda runtime |
+| Rate limiting | The in-memory limiter works per process | The in-memory limiter only sees one instance, so the real limit is **API Gateway throttling** (and AWS WAF). `TRUST_PROXY=1` so `req.ip` is the caller, not API Gateway |
+| Shutdown | SIGTERM → finish requests, close the pool | Nothing to do: Lambda freezes the instance between requests and reuses the warm pool |
+| Logs | JSON on stdout | Same JSON on stdout, into CloudWatch Logs (30-day retention in the template) |
+| Auth | Mock `x-user-id` | A JWT authorizer (Cognito) on API Gateway; `authenticate` then reads the verified claims instead of the header |
+
+### Why Lambda, and when not
+
+| | Lambda + API Gateway | ECS Fargate + ALB |
+|---|---|---|
+| Traffic | Pays per request and scales to zero. Fits a business app whose traffic follows Swedish office hours | Cheaper once traffic is high and steady around the clock |
+| Latency | A new instance has a cold start (runtime, the 2.5 MB bundle, one Secrets Manager call). Provisioned concurrency removes it, at a fixed cost | No cold starts |
+| Database | Needs RDS Proxy | Works with a plain pool; RDS Proxy optional |
+| Operations | No servers or base images to patch; AWS patches the runtime | Patch the image, size tasks, tune autoscaling |
+| Limits | Max 15 minutes per request; no work after the response | None |
+
+This API fits Lambda well: short request/response calls (queries are capped at 5 s), no state
+between requests, and traffic that follows the working day. I'd start there and move to Fargate if
+cold starts show up in the p99 latency or sustained traffic makes containers cheaper. That move is a
+deployment change, not a code change: the Dockerfile already builds the Fargate image.
+
+### Deploying (sketch)
+
+Not deployed. The template ([`infra/template.yaml`](../infra/template.yaml), AWS SAM) covers the API
+stack: HTTP API with throttling, the function in private subnets, read access to the one secret,
+and a log group. It expects a network/database stack to exist (VPC, RDS PostgreSQL, RDS Proxy, the
+managed secret, and a Secrets Manager VPC endpoint or NAT) and takes their IDs as parameters.
+
+```bash
+npm run build:lambda          # esbuild → dist-lambda/lambda.mjs (one ESM file + source map)
+sam deploy --guided --template-file infra/template.yaml
+```
+
+What has been checked without an AWS account: the template passes `cfn-lint` (including the SAM
+transform); the bundled `lambda.mjs` was invoked locally with API Gateway v2 events against the
+Docker database for every route; and the unit tests cover the handler and the secret parsing.
+
 ## Testing
 
-105 tests, about 4 s (`npm test`):
+112 tests, about 5 s (`npm test`):
 
-- **Unit (48):** pure logic and the HTTP layer, with fake dependencies and no database.
+- **Unit (55):** pure logic, the HTTP layer and the Lambda handler, with fake dependencies and no database.
 - **Integration (57):** the real app on a real Postgres database (`cards_test`, recreated per run,
   re-seeded per file).
 - **Contract:** produces every documented operation/status pair (23) and validates status, content

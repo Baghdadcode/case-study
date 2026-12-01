@@ -13,6 +13,9 @@ const EnvSchema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
   // Requests per minute per client IP on /api/v1.
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(100),
+  // Max database connections per process. 10 for a long-running server; 1 on Lambda, where an
+  // instance handles one request at a time and RDS Proxy shares connections between instances.
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

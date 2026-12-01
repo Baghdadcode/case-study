@@ -78,8 +78,8 @@ Needs Node 22 and the database container (`docker compose up -d db`).
 
 ```bash
 npm ci
-npm test                  # all 105 tests, about 5 s
-npm run test:unit         # 48 tests, no database needed
+npm test                  # all 112 tests, about 5 s
+npm run test:unit         # 55 tests, no database needed
 npm run test:integration  # 57 tests against a separate cards_test database
 npm run typecheck
 npm run check:openapi     # validates docs/openapi.yaml itself (refs, schemas, examples)
@@ -155,8 +155,9 @@ See [`demo/README.md`](demo/README.md).
 
 ```
 src/
-  app.ts          createApp(): middleware + routes, no listen (used by server and tests)
-  server.ts       env, logger, pool, listen, graceful shutdown
+  app.ts          createApp(): middleware + routes, no listen (used by server, Lambda and tests)
+  server.ts       entry point for Docker/ECS: listen, graceful shutdown
+  lambda.ts       entry point for AWS Lambda (API Gateway HTTP API), see docs/architecture.md
   cards/          GET /cards and POST /cards/:id/activate: routes, service, repository,
                   schemas, model, period (the Stockholm spend month)
   transactions/   GET /cards/:id/transactions: routes, service, repository, schemas, model,
@@ -167,6 +168,7 @@ src/
                   middleware/ (requestId, validate, noStore, errorHandler), errors,
                   common schemas
 db/               init.sql (schema), seed.sql (demo data)
+infra/            template.yaml: AWS SAM sketch (API Gateway + Lambda + RDS Proxy), not deployed
 docs/             openapi.yaml, architecture.md, future-work.md
 tests/            unit/, integration/ (incl. contract.test.ts), helpers/
 requests.http     ready-made demo calls
@@ -181,7 +183,8 @@ user), `*.schemas.ts` (Zod request/response schemas) and `*.model.ts` (types). F
 ## More
 
 - [`docs/architecture.md`](docs/architecture.md): how a request flows, the data model, and the
-  reasoning behind the main decisions (authorization, money, pagination, activation, security).
+  reasoning behind the main decisions (authorization, money, pagination, activation, security),
+  and [Running on AWS](docs/architecture.md#running-on-aws): Lambda vs Fargate, and what changes on Lambda.
 - [`docs/future-work.md`](docs/future-work.md): what's deliberately not built, and what production needs.
 - [`docs/collaboration.md`](docs/collaboration.md): how frontend, backend and product can work in
   parallel with a contract-first workflow (the process this repo was built with).

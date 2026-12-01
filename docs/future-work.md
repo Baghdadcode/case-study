@@ -17,14 +17,15 @@ Deliberately not built in the case study, grouped by when it would matter. See
 
 ## Path to AWS
 
-The code is already shaped for it: config comes only from environment variables, `createApp()` is
-separate from `server.ts`, the process is stateless, and logs are JSON on stdout.
+Done: the Lambda entry point ([`src/lambda.ts`](../src/lambda.ts)), an AWS SAM template for the API
+stack ([`infra/template.yaml`](../infra/template.yaml)), and the reasoning in
+[Running on AWS](architecture.md#running-on-aws). Still to do before a real deploy:
 
-- **Compute:** API Gateway (HTTP API) → Lambda running the Express app through a small adapter (or ECS Fargate if traffic is steady).
-- **Database:** RDS PostgreSQL behind **RDS Proxy**, which pools connections across many Lambda instances. Private subnets only, encrypted with **KMS**, automated backups.
-- **Secrets:** the database credentials come from **Secrets Manager**, never from the image or plain environment files.
-- **Edge:** a WAF on API Gateway; `TRUST_PROXY` set to the real number of proxies, so client IPs are correct.
-- **Infrastructure as code:** CDK or Terraform, with separate stacks per environment.
+- **Network and database stack:** VPC with private subnets, RDS PostgreSQL (encrypted with **KMS**, automated backups), **RDS Proxy**, the managed secret with rotation, and a Secrets Manager VPC endpoint.
+- **Schema migrations** instead of `init.sql`, run as a deploy step.
+- **Real auth:** a Cognito JWT authorizer on API Gateway; `authenticate` reads the verified claims.
+- **Edge:** AWS WAF on the API, and alarms on throttling and 5xx.
+- **Environments:** one stack per environment (dev, staging, prod), deployed from CI.
 
 ## Features
 

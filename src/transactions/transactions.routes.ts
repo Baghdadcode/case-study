@@ -14,12 +14,7 @@ export function transactionsRouter(): Router {
     '/',
     validate({ params: CardIdParams, query: TransactionsQuery }, async ({ params, query }, req, res) => {
       const user = requireUser(req);
-      const page = await listTransactions({
-        userId: user.id,
-        cardId: params.cardId,
-        limit: query.limit,
-        cursor: query.cursor,
-      });
+      const page = await listTransactions(user.id, params.cardId, query);
       res.json(TransactionPageSchema.parse(page));
     }),
   );

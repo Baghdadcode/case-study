@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint';
 // typescript-eslint gets from tsconfig.json via the project service.
 // Formatting is Prettier's job; eslint-config-prettier turns off the rules that would clash.
 export default tseslint.config(
-  { ignores: ['dist/', 'coverage/', 'node_modules/', 'demo/'] },
+  { ignores: ['dist/', 'dist-lambda/', 'coverage/', 'node_modules/', 'demo/'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {

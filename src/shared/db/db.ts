@@ -17,7 +17,7 @@ pg.types.setTypeParser(INT8_OID, (value: string) => {
 // opened on the first query. server.ts closes it on shutdown.
 export const pool = new pg.Pool({
   connectionString: env.DATABASE_URL,
-  max: 10,
+  max: env.DB_POOL_MAX,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 5_000,
   statement_timeout: 5_000, // no query may hold a connection for more than 5 s
