@@ -6,11 +6,9 @@ Backend for the mobile **card overview** screen: a card selector labelled with t
 "Invoice due" badge, *Remaining spend 5 400 / 10 000 kr*, the latest 3 transactions with
 "54 more items", and the **Activate card** button.
 
-Node 22 · TypeScript (strict) · Express 5 · PostgreSQL 16 (raw `pg`, no ORM) · Zod · Docker Compose.
+Node 24 · TypeScript (strict) · Express 5 · PostgreSQL 16 (raw `pg`, no ORM) · Zod · Docker Compose.
 The API contract is hand-written first in [`docs/openapi.yaml`](docs/openapi.yaml), and a contract
 test checks the running code against it.
-
-# 
 
 ## Run it (3 commands)
 
@@ -74,12 +72,12 @@ never reveals that another company's card exists.
 
 ## Tests
 
-Needs Node 22 and the database container (`docker compose up -d db`).
+Needs Node 24 (pinned with [Volta](https://volta.sh): `volta install node` picks it up automatically; `.nvmrc` for nvm) and the database container (`docker compose up -d db`).
 
 ```bash
 npm ci
-npm test                  # all 112 tests, about 5 s
-npm run test:unit         # 55 tests, no database needed
+npm test                  # all 110 tests, about 5 s
+npm run test:unit         # 53 tests, no database needed
 npm run test:integration  # 57 tests against a separate cards_test database
 npm run typecheck
 npm run check:openapi     # validates docs/openapi.yaml itself (refs, schemas, examples)
@@ -155,9 +153,10 @@ See [`demo/README.md`](demo/README.md).
 
 ```
 src/
-  app.ts          createApp(): middleware + routes, no listen (used by server, Lambda and tests)
-  server.ts       entry point for Docker/ECS: listen, graceful shutdown
-  lambda.ts       entry point for AWS Lambda (API Gateway HTTP API), see docs/architecture.md
+  app.ts          createApp(): middleware + routes, no listen (used by server and tests)
+  server.ts       entry point everywhere (Docker, ECS, Lambda via Lambda Web Adapter): listen,
+                  graceful shutdown
+  preload.ts      AWS only: fills DATABASE_URL from Secrets Manager before server.ts starts
   cards/          GET /cards and POST /cards/:id/activate: routes, service, repository,
                   schemas, model, period (the Stockholm spend month)
   transactions/   GET /cards/:id/transactions: routes, service, repository, schemas, model,
@@ -168,7 +167,7 @@ src/
                   middleware/ (requestId, validate, noStore, errorHandler), errors,
                   common schemas
 db/               init.sql (schema), seed.sql (demo data)
-infra/            template.yaml: AWS SAM sketch (API Gateway + Lambda + RDS Proxy), not deployed
+infra/            template.yaml: AWS SAM sketch (API Gateway + Lambda container image + RDS Proxy), not deployed
 docs/             openapi.yaml, architecture.md, future-work.md
 tests/            unit/, integration/ (incl. contract.test.ts), helpers/
 requests.http     ready-made demo calls
@@ -184,7 +183,7 @@ user), `*.schemas.ts` (Zod request/response schemas) and `*.model.ts` (types). F
 
 - [`docs/architecture.md`](docs/architecture.md): how a request flows, the data model, and the
   reasoning behind the main decisions (authorization, money, pagination, activation, security),
-  and [Running on AWS](docs/architecture.md#running-on-aws): Lambda vs Fargate, and what changes on Lambda.
+  and [Running on AWS](docs/architecture.md#running-on-aws): one image for Docker, Fargate and Lambda, and why.
 - [`docs/future-work.md`](docs/future-work.md): what's deliberately not built, and what production needs.
 - [`docs/collaboration.md`](docs/collaboration.md): how frontend, backend and product can work in
   parallel with a contract-first workflow (the process this repo was built with).

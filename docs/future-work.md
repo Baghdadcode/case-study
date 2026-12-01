@@ -17,8 +17,8 @@ Deliberately not built in the case study, grouped by when it would matter. See
 
 ## Path to AWS
 
-Done: the Lambda entry point ([`src/lambda.ts`](../src/lambda.ts)), an AWS SAM template for the API
-stack ([`infra/template.yaml`](../infra/template.yaml)), and the reasoning in
+Done: the Docker image runs on Lambda through the Lambda Web Adapter (no Lambda-specific entry point),
+an AWS SAM template for the API stack ([`infra/template.yaml`](../infra/template.yaml)), and the reasoning in
 [Running on AWS](architecture.md#running-on-aws). Still to do before a real deploy:
 
 - **Network and database stack:** VPC with private subnets, RDS PostgreSQL (encrypted with **KMS**, automated backups), **RDS Proxy**, the managed secret with rotation, and a Secrets Manager VPC endpoint.
@@ -26,6 +26,7 @@ stack ([`infra/template.yaml`](../infra/template.yaml)), and the reasoning in
 - **Real auth:** a Cognito JWT authorizer on API Gateway; `authenticate` reads the verified claims.
 - **Edge:** AWS WAF on the API, and alarms on throttling and 5xx.
 - **Environments:** one stack per environment (dev, staging, prod), deployed from CI.
+- **First deploy to a dev account** to check the Lambda Web Adapter path end to end (SAM local can't emulate it) and to measure real cold starts.
 
 ## Features
 
@@ -44,7 +45,7 @@ stack ([`infra/template.yaml`](../infra/template.yaml)), and the reasoning in
 
 | Item | Notes |
 |---|---|
-| **CI pipeline** | Done: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs typecheck, ESLint, Prettier, `check:openapi`, build, `npm audit --omit=dev`, unit tests and integration tests (Postgres service container). Still to add: a Docker image build (and scan), Renovate for dependency updates, and branch protection that requires the checks. |
+| **CI pipeline** | Done: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs typecheck, ESLint, Prettier, `check:openapi`, build, `npm audit --omit=dev`, unit tests, integration tests (Postgres service container) and a Docker image build. Still to add: an image vulnerability scan, Renovate for dependency updates, and branch protection that requires the checks. |
 | **Observability** | Metrics (request rate, latency, error rate per route, pool usage), tracing (OpenTelemetry → X-Ray), and alarms on 5xx rate and latency. The `traceId` is already in every log line and error response. |
 | **Audit log access** | Ship `audit_log` to an append-only store (or stream it) and define retention per regulatory requirements. |
 | **Consistent `totalCount`** | Run the count and the page query in one `REPEATABLE READ` transaction if "N more items" must exactly match the list under concurrent inserts. |

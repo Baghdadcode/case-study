@@ -1,8 +1,9 @@
-# This is just a sketch on how the serverless code would look like
+# a sketch of how the serverless setup would look for this small api
+# Why each setting: docs/architecture.md#running-on-aws
 
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Card API (Express on Lambda, API Gateway HTTP API, RDS Proxy)
+Description: Card API (Express on Lambda via Lambda Web Adapter, API Gateway HTTP API, RDS Proxy)
 
 Parameters:
   PrivateSubnetIds:
@@ -32,9 +33,7 @@ Resources:
   ApiFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: ../dist-lambda
-      Handler: lambda.handler
-      Runtime: nodejs22.x
+      PackageType: Image
       Architectures: [arm64]
       MemorySize: 512
       Timeout: 10
@@ -45,11 +44,13 @@ Resources:
         Variables:
           NODE_ENV: production
           LOG_LEVEL: info
-          NODE_OPTIONS: --enable-source-maps
-          NODE_EXTRA_CA_CERTS: /var/runtime/ca-cert.pem
+          PORT: '8080'
+          AWS_LWA_READINESS_CHECK_PROTOCOL: tcp
+          NODE_OPTIONS: --import=/app/dist/preload.js --enable-source-maps
           DB_SECRET_ARN: !Ref DbSecretArn
           DB_HOST: !Ref DbProxyEndpoint
           DB_NAME: !Ref DbName
+          NODE_EXTRA_CA_CERTS: /etc/ssl/certs/rds-global-bundle.pem
           DB_POOL_MAX: '1'
           TRUST_PROXY: '1'
       Policies:
@@ -60,6 +61,10 @@ Resources:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
+    Metadata:
+      DockerContext: ..
+      Dockerfile: Dockerfile
+      DockerTag: card-api
 
   ApiFunctionLogs:
     Type: AWS::Logs::LogGroup

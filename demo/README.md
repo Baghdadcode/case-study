@@ -1,6 +1,6 @@
 # Card overview demo
 
-THIS IS STRICTLY FOR DEMO
+this is strictly for demo purposes
 
 A small React + Vite web app that renders the card overview screen from the design, using the
 Card API. It is a demo client for the case study, not part of the backend.

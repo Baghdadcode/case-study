@@ -10,7 +10,7 @@ what's deliberately left out, see [future-work.md](future-work.md). The API cont
 flowchart LR
   app["Mobile app"] -- "HTTPS + x-user-id (mock auth)" --> api
   subgraph compose["Docker Compose"]
-    api["API container<br/>Node 22 · Express 5<br/>non-root user"]
+    api["API container<br/>Node 24 · Express 5<br/>non-root user"]
     db[("PostgreSQL 16<br/>schema + seed on start")]
     api -- "pg pool (max 10, 5 s statement timeout)" --> db
   end
@@ -269,76 +269,104 @@ on restart, which suits a demo but not production.
 
 ## Running on AWS
 
-The same app runs as a container or as a Lambda function. Only the entry point differs:
+One Docker image runs everywhere. Docker Compose, ECS Fargate and AWS Lambda all start the same
+`node dist/server.js`; nothing in `src/` knows which one it is on.
 
-| Entry point | Runs on | What it adds around `createApp()` |
-|---|---|---|
-| [`server.ts`](../src/server.ts) | Docker Compose today; ECS Fargate in AWS | `listen()`, graceful shutdown on SIGTERM |
-| [`lambda.ts`](../src/lambda.ts) | AWS Lambda behind an API Gateway HTTP API | the [serverless-express](https://github.com/CodeGenieApp/serverless-express) adapter, and the database URL from Secrets Manager at cold start |
-
-Routes, middleware, validation, SQL and error format are shared. A request arriving through API
-Gateway gets the same `401`, `no-store` and `traceId` as one through Docker (covered by
-[`lambda.test.ts`](../tests/unit/lambda.test.ts)).
+On Lambda, the [Lambda Web Adapter](https://github.com/awslabs/aws-lambda-web-adapter) (LWA, an
+AWS-maintained Lambda extension that the Dockerfile copies into the image) receives each API Gateway
+event and forwards it to the server as an ordinary HTTP request on `localhost:8080`. Outside Lambda
+nothing starts the extension, so it is an inert file. The only Lambda-specific code is
+[`preload.ts`](../src/preload.ts), which fills `DATABASE_URL` from Secrets Manager before the server
+starts.
 
 ```mermaid
 flowchart LR
   app["Mobile app"] -- "HTTPS + JWT" --> apigw["API Gateway (HTTP API)<br/>JWT authorizer · throttling · WAF"]
-  apigw --> fn["Lambda (Node 22, arm64)<br/>src/lambda.ts → createApp()"]
+  subgraph fn["Lambda (container image, Node 24, arm64)"]
+    lwa["Lambda Web Adapter"] -- "HTTP :8080" --> srv["server.ts → createApp()"]
+  end
+  apigw --> lwa
   subgraph vpc["VPC, private subnets"]
-    fn -- "1 connection per instance<br/>TLS (verify-full)" --> proxy["RDS Proxy"]
+    srv -- "1 connection per instance<br/>TLS (verify-full)" --> proxy["RDS Proxy"]
     proxy --> rds[("RDS PostgreSQL<br/>KMS-encrypted")]
   end
-  fn -. "cold start: read secret" .-> sm["Secrets Manager"]
+  srv -. "cold start: read secret (preload.ts)" .-> sm["Secrets Manager"]
 ```
+
+### Why an adapter, and why this one
+
+Express expects Node's HTTP `req`/`res`; Lambda delivers a JSON event and wants a JSON result.
+Something has to translate:
+
+| Option | Trade-off |
+|---|---|
+| **Lambda Web Adapter** (chosen) | No Lambda code: the server runs unchanged, and **the Fargate image is the Lambda artifact**, so "Lambda or Fargate" is a deployment choice. Maintained by AWS. Costs one loopback HTTP hop per request, and the Lambda path can't be unit-tested in-process |
+| In-process library (e.g. `@codegenie/serverless-express`) | A `lambda.ts` entry calls the Express app directly from the event: no extra process, easy to unit-test. But it adds a Lambda-only entry point and a community dependency (its 5.0 release jumped to Node 24 and dropped its types) |
+| Plain handlers, one per route | No HTTP framework. We would rebuild auth, validation, problem+json errors, request IDs and logging per function, and lose "the same app in Docker, tests and AWS" |
+
+### One function, not one per route
+
+All routes share one function. A warm instance serves every route (a user loading the screen pays
+at most one cold start, not one per call), there is one connection pool, and the middleware runs once.
+API Gateway still gives per-route metrics. If a route ever needs a different memory size, timeout or
+permissions, the template can declare a second function from the same image for just that route.
 
 ### What changes on Lambda
 
-| Concern | Container (`server.ts`) | Lambda (`lambda.ts` + [`infra/template.yaml`](../infra/template.yaml)) |
+| Concern | Container (Compose / Fargate) | Lambda ([`infra/template.yaml`](../infra/template.yaml)) |
 |---|---|---|
 | DB connections | A pool of 10 per process | `DB_POOL_MAX=1`: an instance serves one request at a time. **RDS Proxy** shares connections across instances, so a traffic spike can't exhaust Postgres. The integration suite passes with a single connection, so no code path needs two at once |
-| DB password | `DATABASE_URL` from the environment | Read from **Secrets Manager** once per cold start and combined with the proxy endpoint. The function's configuration holds only the secret's ARN |
-| TLS to the DB | Local Docker network | `sslmode=verify-full` against the RDS CA bundle in the Lambda runtime |
-| Rate limiting | The in-memory limiter works per process | The in-memory limiter only sees one instance, so the real limit is **API Gateway throttling** (and AWS WAF). `TRUST_PROXY=1` so `req.ip` is the caller, not API Gateway |
-| Shutdown | SIGTERM → finish requests, close the pool | Nothing to do: Lambda freezes the instance between requests and reuses the warm pool |
+| DB password | `DATABASE_URL` from the environment (ECS can inject it from Secrets Manager natively) | `NODE_OPTIONS=--import=/app/dist/preload.js` reads the secret once per cold start and combines it with the proxy endpoint. The function's configuration holds only the secret's ARN |
+| TLS to the DB | Local Docker network | `sslmode=verify-full` against the RDS CA bundle baked into the image (`NODE_EXTRA_CA_CERTS`) |
+| Readiness | Docker healthcheck on `/health` | LWA waits until port 8080 accepts connections (TCP check). A `/health` check would query the database, so a database blip would fail cold starts instead of returning 503s |
+| Rate limiting | The in-memory limiter works per process | It only sees one instance, so the real limit is **API Gateway throttling** (and AWS WAF). `TRUST_PROXY=1` so `req.ip` is the caller, not API Gateway |
+| Shutdown | SIGTERM → finish requests, close the pool | The same: because an extension is registered, Lambda sends SIGTERM before retiring an instance, and `server.ts` closes the pool |
 | Logs | JSON on stdout | Same JSON on stdout, into CloudWatch Logs (30-day retention in the template) |
 | Auth | Mock `x-user-id` | A JWT authorizer (Cognito) on API Gateway; `authenticate` then reads the verified claims instead of the header |
 
-### Why Lambda, and when not
+### Lambda or Fargate
 
 | | Lambda + API Gateway | ECS Fargate + ALB |
 |---|---|---|
 | Traffic | Pays per request and scales to zero. Fits a business app whose traffic follows Swedish office hours | Cheaper once traffic is high and steady around the clock |
-| Latency | A new instance has a cold start (runtime, the 2.5 MB bundle, one Secrets Manager call). Provisioned concurrency removes it, at a fixed cost | No cold starts |
+| Latency | A new instance has a cold start (start the image, the server and the adapter, one Secrets Manager call). Provisioned concurrency removes it, at a fixed cost | No cold starts |
 | Database | Needs RDS Proxy | Works with a plain pool; RDS Proxy optional |
-| Operations | No servers or base images to patch; AWS patches the runtime | Patch the image, size tasks, tune autoscaling |
+| Operations | No servers, no autoscaling rules. The base image is ours to patch, as with Fargate (CI rebuilds it) | Patch the image, size tasks, tune autoscaling |
 | Limits | Max 15 minutes per request; no work after the response | None |
 
 This API fits Lambda well: short request/response calls (queries are capped at 5 s), no state
 between requests, and traffic that follows the working day. I'd start there and move to Fargate if
-cold starts show up in the p99 latency or sustained traffic makes containers cheaper. That move is a
-deployment change, not a code change: the Dockerfile already builds the Fargate image.
+cold starts show up in the p99 latency or sustained traffic makes containers cheaper. With one
+image for both, that move is a change to the infrastructure, not to the code or the build.
 
 ### Deploying (sketch)
 
 Not deployed. The template ([`infra/template.yaml`](../infra/template.yaml), AWS SAM) covers the API
-stack: HTTP API with throttling, the function in private subnets, read access to the one secret,
-and a log group. It expects a network/database stack to exist (VPC, RDS PostgreSQL, RDS Proxy, the
-managed secret, and a Secrets Manager VPC endpoint or NAT) and takes their IDs as parameters.
+stack: HTTP API with throttling, the function (container image) in private subnets, read access to
+the one secret, and a log group. It expects a network/database stack to exist (VPC, RDS PostgreSQL,
+RDS Proxy, the managed secret, and a Secrets Manager VPC endpoint or NAT) and takes their IDs as
+parameters.
 
 ```bash
-npm run build:lambda          # esbuild → dist-lambda/lambda.mjs (one ESM file + source map)
-sam deploy --guided --template-file infra/template.yaml
+sam build --template-file infra/template.yaml    # builds ../Dockerfile for arm64
+sam deploy --guided                              # pushes the image to ECR and deploys
 ```
 
-What has been checked without an AWS account: the template passes `cfn-lint` (including the SAM
-transform); the bundled `lambda.mjs` was invoked locally with API Gateway v2 events against the
-Docker database for every route; and the unit tests cover the handler and the secret parsing.
+What has been checked without an AWS account:
+- The template passes `cfn-lint`, including the SAM transform.
+- The image builds with the adapter and CA bundle inside; CI builds it and asserts both on every push.
+- The same image runs unchanged in Docker Compose.
+- `NODE_OPTIONS=--import` runs the preload, top-level `await` included, before the entry point (Node 22 and 24). The secret parsing has unit tests.
+
+Not checked: the adapter serving real Lambda traffic. SAM's local emulator crashes when the adapter
+registers as an extension, so that needs a deploy to a dev account: `sam deploy`, then call the
+`ApiUrl` output.
 
 ## Testing
 
-112 tests, about 5 s (`npm test`):
+110 tests, about 5 s (`npm test`):
 
-- **Unit (55):** pure logic, the HTTP layer and the Lambda handler, with fake dependencies and no database.
+- **Unit (53):** pure logic, the HTTP layer and the AWS secret handling, with fake dependencies and no database.
 - **Integration (57):** the real app on a real Postgres database (`cards_test`, recreated per run,
   re-seeded per file).
 - **Contract:** produces every documented operation/status pair (23) and validates status, content

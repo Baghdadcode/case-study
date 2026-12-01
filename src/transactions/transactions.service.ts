@@ -11,7 +11,7 @@ export async function listTransactions(userId: string, cardId: string, page: Pag
 
   const rows = await transactionsRepository.listForCard(userId, cardId, page.limit + 1, page.cursor);
   const { items, nextCursor } = toPage(rows, page.limit);
-  
+
   return { items: items.map(toTransactionDto), totalCount, nextCursor };
 }
 

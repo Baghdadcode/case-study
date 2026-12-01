@@ -32,8 +32,6 @@ jobs:
         run: npm run check:openapi
       - name: Build
         run: npm run build
-      - name: Build the Lambda bundle
-        run: npm run build:lambda
       # Production dependencies only: dev tools (Prism, Vitest...) never ship in the image.
       - name: npm audit (production dependencies)
         run: npm audit --omit=dev
@@ -80,3 +78,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:integration
+
+  image:
+    name: Docker image (Compose, ECS and Lambda)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t card-api .
+      - name: Image contains the Lambda Web Adapter and the RDS CA bundle
+        run: docker run --rm --entrypoint sh card-api -c 'test -x /opt/extensions/lambda-adapter && test -s /etc/ssl/certs/rds-global-bundle.pem'
