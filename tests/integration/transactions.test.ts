@@ -28,7 +28,7 @@ async function pageThroughAll(limit: number): Promise<{ items: Tx[]; pages: numb
   const items: Tx[] = [];
   let cursor: string | null = null;
   let pages = 0;
-  let totalCount = 0;
+  let totalCount: number;
   do {
     const query: string = `?limit=${limit}${cursor ? `&cursor=${cursor}` : ''}`;
     const res = await request(app).get(url(CARD_A, query)).set('x-user-id', USER_A).expect(200);
@@ -93,9 +93,15 @@ describe('GET /api/v1/cards/:cardId/transactions', () => {
 
   it('a hand-made cursor cannot reach another card’s transactions', async () => {
     // A valid-looking cursor ("everything before year 2999")...
-    const cursor = encodeCursor({ createdAt: '2999-01-01T00:00:00.000000Z', id: 'ffffffff-ffff-4fff-bfff-ffffffffffff' });
+    const cursor = encodeCursor({
+      createdAt: '2999-01-01T00:00:00.000000Z',
+      id: 'ffffffff-ffff-4fff-bfff-ffffffffffff',
+    });
     // ...used on user B's card is still a 404: the cursor is only a position, not a permission.
-    await request(app).get(url(CARD_B, `?cursor=${cursor}`)).set('x-user-id', USER_A).expect(404);
+    await request(app)
+      .get(url(CARD_B, `?cursor=${cursor}`))
+      .set('x-user-id', USER_A)
+      .expect(404);
   });
 
   it('401 without the x-user-id header', async () => {

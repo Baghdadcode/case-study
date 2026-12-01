@@ -65,9 +65,7 @@ describe('listTransactions', () => {
 
   it('gives 404 when the card is unknown or not the user’s, without reading transactions', async () => {
     const repo = repositoryWith(null, rows(3));
-    await expect(listTransactions({ userId: USER, cardId: CARD, limit: 3 })).rejects.toBeInstanceOf(
-      NotFoundError,
-    );
+    await expect(listTransactions({ userId: USER, cardId: CARD, limit: 3 })).rejects.toBeInstanceOf(NotFoundError);
     expect(repo.listForCard).not.toHaveBeenCalled();
   });
 });

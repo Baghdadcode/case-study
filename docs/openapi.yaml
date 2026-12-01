@@ -161,6 +161,21 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Card' }
+              example:
+                id: cad00000-0000-4000-8000-000000004821
+                name: Company AB
+                companyId: c0000000-0000-4000-8000-00000000000a
+                maskedNumber: '•••• 4821'
+                status: ACTIVE
+                spend:
+                  limit: { amount: 1000000, currency: SEK }
+                  spent: { amount: 460000, currency: SEK }
+                  remaining: { amount: 540000, currency: SEK }
+                  periodStart: '2026-11-01'
+                  periodEnd: '2026-11-30'
+                nextInvoice:
+                  amount: { amount: 312000, currency: SEK }
+                  dueDate: '2026-12-15'
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }

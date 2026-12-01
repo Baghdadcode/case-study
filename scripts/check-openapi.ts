@@ -74,7 +74,8 @@ for (const { at, schemaPointer, value } of examples) {
       continue;
     }
     if (!validate(value)) {
-      for (const e of validate.errors ?? []) errors.push(`${at}: example invalid at ${e.instancePath || '/'}: ${e.message}`);
+      for (const e of validate.errors ?? [])
+        errors.push(`${at}: example invalid at ${e.instancePath || '/'}: ${e.message}`);
     }
   } catch (err) {
     errors.push(`${at}: ${(err as Error).message}`);
@@ -106,4 +107,6 @@ if (errors.length > 0) {
   console.error(`docs/openapi.yaml has ${errors.length} problem(s):\n  ${errors.join('\n  ')}`);
   process.exit(1);
 }
-console.log(`docs/openapi.yaml OK: ${refs.length} $refs, ${examples.length} examples, ${operationIds.size} operations checked.`);
+console.log(
+  `docs/openapi.yaml OK: ${refs.length} $refs, ${examples.length} examples, ${operationIds.size} operations checked.`,
+);

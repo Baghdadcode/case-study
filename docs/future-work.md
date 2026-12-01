@@ -43,7 +43,7 @@ separate from `server.ts`, the process is stateless, and logs are JSON on stdout
 
 | Item | Notes |
 |---|---|
-| **CI pipeline** | On every pull request: typecheck, lint (ESLint + Prettier), `npm test` with a Postgres service container, `npm run check:openapi`, `npm audit`, and a Docker build. Renovate for dependency updates. |
+| **CI pipeline** | Done: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs typecheck, ESLint, Prettier, `check:openapi`, build, `npm audit --omit=dev`, unit tests and integration tests (Postgres service container). Still to add: a Docker image build (and scan), Renovate for dependency updates, and branch protection that requires the checks. |
 | **Observability** | Metrics (request rate, latency, error rate per route, pool usage), tracing (OpenTelemetry → X-Ray), and alarms on 5xx rate and latency. The `traceId` is already in every log line and error response. |
 | **Audit log access** | Ship `audit_log` to an append-only store (or stream it) and define retention per regulatory requirements. |
 | **Consistent `totalCount`** | Run the count and the page query in one `REPEATABLE READ` transaction if "N more items" must exactly match the list under concurrent inserts. |

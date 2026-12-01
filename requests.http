@@ -4,6 +4,9 @@
 # The DB re-seeds on `docker compose restart db` (e.g. to make card 4821 INACTIVE again).
 
 @baseUrl = http://localhost:3000
+# Mock server instead of the real API (npm run mock, no database needed): use this line instead.
+# It serves the examples from docs/openapi.yaml; add `Prefer: code=404` (or 409, 400) to get an error.
+# @baseUrl = http://localhost:4010
 @api = {{baseUrl}}/api/v1
 
 # Seeded users and cards (db/seed.sql)

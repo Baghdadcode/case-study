@@ -1,0 +1,3 @@
+# LF everywhere, so Prettier (endOfLine: lf) passes on Windows checkouts and in CI alike.
+* text=auto eol=lf
+*.png binary

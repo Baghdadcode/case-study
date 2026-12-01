@@ -1,5 +1,7 @@
 # Card API
 
+[![CI](https://github.com/Baghdadcode/case-study/actions/workflows/ci.yml/badge.svg)](https://github.com/Baghdadcode/case-study/actions/workflows/ci.yml)
+
 Backend for the mobile **card overview** screen: a card selector labelled with the company name, the
 "Invoice due" badge, *Remaining spend 5 400 / 10 000 kr*, the latest 3 transactions with
 "54 more items", and the **Activate card** button.
@@ -7,6 +9,8 @@ Backend for the mobile **card overview** screen: a card selector labelled with t
 Node 22 · TypeScript (strict) · Express 5 · PostgreSQL 16 (raw `pg`, no ORM) · Zod · Docker Compose.
 The API contract is hand-written first in [`docs/openapi.yaml`](docs/openapi.yaml), and a contract
 test checks the running code against it.
+
+# 
 
 ## Run it (3 commands)
 
@@ -79,7 +83,14 @@ npm run test:unit         # 48 tests, no database needed
 npm run test:integration  # 57 tests against a separate cards_test database
 npm run typecheck
 npm run check:openapi     # validates docs/openapi.yaml itself (refs, schemas, examples)
+npm run lint              # ESLint, type-aware (no-floating-promises, no-misused-promises, ...)
+npm run format:check      # Prettier (npm run format to fix)
 ```
+
+**CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all of this on every push to
+`main` and every pull request, in three parallel jobs: typecheck + lint + format + OpenAPI check +
+build + `npm audit --omit=dev`; unit tests; integration tests against a Postgres 16 service
+container. The audit covers production dependencies only: dev tools like Prism never ship in the image.
 
 - **Unit:** spend period (Stockholm month, summer time, year end), cursor encoding and tampering,
   spend/remaining rules, activation rules with repository methods replaced by in-memory versions, and the HTTP layer on its own
@@ -104,6 +115,42 @@ npm run dev               # API with reload on http://localhost:3000, reads .env
 The database uses host port **5433** (not 5432) so it doesn't clash with a locally installed
 Postgres. Change `POSTGRES_HOST_PORT` and `DATABASE_URL` in `.env` to use another port.
 
+## Mock server (frontend, before the backend exists)
+
+```bash
+npm ci
+npm run mock              # Prism on http://localhost:4010, no database or Docker needed
+```
+
+The mock serves the examples from [`docs/openapi.yaml`](docs/openapi.yaml). It reads the same file
+the contract test checks the real API against, so the mock can't drift from the contract.
+
+It validates requests like the real API: a missing `x-user-id` gives `401`, and `limit=500` gives
+`400`. Any `x-user-id` value is accepted, though, and the mock keeps no state: activating a card
+doesn't change what `GET /cards` returns.
+
+To build error screens, ask for a documented error with the `Prefer` header:
+
+```bash
+curl -H "x-user-id: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" -H "Prefer: code=409" \
+  -X POST http://localhost:4010/api/v1/cards/cad00000-0000-4000-8000-000000004821/activate
+```
+
+`code=404` and `code=400` work the same way.
+
+## Demo web app
+
+A small React app in [`demo/`](demo/) renders the card overview screen from the design with
+real API data, and its **Activate card** button works. With the stack running:
+
+```bash
+cd demo
+npm ci
+npm run dev               # http://localhost:5173 (use npm run dev:mock against the Prism mock)
+```
+
+See [`demo/README.md`](demo/README.md).
+
 ## Project layout
 
 ```
@@ -123,6 +170,7 @@ db/               init.sql (schema), seed.sql (demo data)
 docs/             openapi.yaml, architecture.md, future-work.md
 tests/            unit/, integration/ (incl. contract.test.ts), helpers/
 requests.http     ready-made demo calls
+demo/             React + Vite demo client for the overview screen (own package.json)
 ```
 
 Each feature folder has the same kinds of file: `*.routes.ts` (thin: validate, call the service,

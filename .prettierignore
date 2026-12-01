@@ -1,0 +1,9 @@
+dist/
+coverage/
+node_modules/
+package-lock.json
+demo/
+postman/
+.postman/
+# Hand-written docs: aligned tables and prose wrapping are deliberate.
+*.md

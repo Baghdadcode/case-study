@@ -8,9 +8,7 @@ const SEED_SQL = readFileSync('db/seed.sql', 'utf8');
 export async function resetDatabase(): Promise<void> {
   const client = await pool.connect();
   try {
-    await client.query(
-      'TRUNCATE audit_log, invoices, transactions, cards, company_members, companies, users CASCADE',
-    );
+    await client.query('TRUNCATE audit_log, invoices, transactions, cards, company_members, companies, users CASCADE');
     await client.query(SEED_SQL);
   } finally {
     client.release();

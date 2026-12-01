@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch or PR cancels the run that is still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Typecheck, lint, format, OpenAPI, audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - name: Validate docs/openapi.yaml (refs, schemas, examples)
+        run: npm run check:openapi
+      - name: Build
+        run: npm run build
+      # Production dependencies only: dev tools (Prism, Vitest...) never ship in the image.
+      - name: npm audit (production dependencies)
+        run: npm audit --omit=dev
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:unit
+
+  integration:
+    name: Integration tests (Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine # same as docker-compose.yml
+        env:
+          POSTGRES_USER: cards
+          POSTGRES_PASSWORD: cards_ci_password # throwaway CI container, not a secret
+          POSTGRES_DB: cards
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cards -d cards"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      # global-setup.ts drops and recreates this database from db/init.sql (name must end in _test).
+      TEST_DATABASE_URL: postgres://cards:cards_ci_password@localhost:5432/cards_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:integration

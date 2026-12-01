@@ -42,12 +42,7 @@ export function validate<P = Record<string, never>, Q = Record<string, never>, B
   };
 }
 
-function parsePart(
-  schema: z.ZodType,
-  value: unknown,
-  location: FieldError['location'],
-  errors: FieldError[],
-): unknown {
+function parsePart(schema: z.ZodType, value: unknown, location: FieldError['location'], errors: FieldError[]): unknown {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
   for (const issue of result.error.issues) {

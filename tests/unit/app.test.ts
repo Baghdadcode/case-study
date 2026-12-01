@@ -148,7 +148,7 @@ describe('/health', () => {
   });
 
   it('503 when the database is down', async () => {
-    vi.spyOn(pool, 'query').mockRejectedValue(new Error('ECONNREFUSED') as never);
+    vi.spyOn(pool, 'query').mockRejectedValue(new Error('ECONNREFUSED'));
     const res = await request(createTestApp()).get('/health');
     expect(res.status).toBe(503);
     expect(res.body).toEqual({ status: 'unavailable' });

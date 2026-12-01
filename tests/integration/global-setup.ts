@@ -33,6 +33,7 @@ export default async function setup(project: TestProject): Promise<void> {
     throw new Error(
       `Cannot reach Postgres for the integration tests (${(err as Error).message}). ` +
         'Start it with: docker compose up -d db',
+      { cause: err },
     );
   }
   try {

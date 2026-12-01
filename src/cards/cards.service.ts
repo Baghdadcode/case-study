@@ -19,8 +19,11 @@ export async function activateCard(userId: string, cardId: string): Promise<Card
     // Read the card back to find out why nothing changed (not found, already active or blocked).
     const card = await cardsRepository.findForUser(userId, cardId, period, tx);
     if (!card) throw new NotFoundError('Card not found.');
-    if (changed) await auditRepository.record({ userId, action: 'CARD_ACTIVATED', entityType: 'card', entityId: card.id }, tx);
-    else assertAlreadyActive(card.status);
+    if (changed) {
+      await auditRepository.record({ userId, action: 'CARD_ACTIVATED', entityType: 'card', entityId: card.id }, tx);
+    } else {
+      assertAlreadyActive(card.status);
+    }
     return card;
   });
   return toCardDto(card, period);

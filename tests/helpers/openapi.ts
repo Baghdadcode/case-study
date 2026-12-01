@@ -29,7 +29,7 @@ const spec = parse(readFileSync('docs/openapi.yaml', 'utf8')) as Spec;
 
 const ajv = new Ajv2020({ strict: false, allErrors: true });
 addFormats.default(ajv); // CommonJS package: the plugin is on .default under ESM types
-ajv.addSchema(spec as object, 'spec');
+ajv.addSchema(spec, 'spec');
 
 const pointerSegment = (s: string): string => encodeURIComponent(s.replace(/~/g, '~0').replace(/\//g, '~1'));
 const toPointer = (...segments: string[]): string => `/${segments.map(pointerSegment).join('/')}`;
@@ -70,7 +70,10 @@ export function assertMatchesSpec(method: Method, path: string, res: Response): 
     if (!response) throw new Error(`Unresolved ${String(op.responses[status]?.$ref)}`);
   }
 
-  const contentType = String(res.headers['content-type'] ?? '').split(';')[0]?.trim() ?? '';
+  const contentType =
+    String(res.headers['content-type'] ?? '')
+      .split(';')[0]
+      ?.trim() ?? '';
   if (!response.content?.[contentType]) {
     throw new Error(`${op.operationId} ${status}: content type "${contentType}" is not documented`);
   }

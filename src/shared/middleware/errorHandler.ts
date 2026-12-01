@@ -42,7 +42,8 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, next) 
     type: `/problems/${appError.type}`,
     title: appError.title,
     status: appError.status,
-    traceId: String(req.id),
+    // Always a string: set by the requestId middleware (pino-http types it more loosely).
+    traceId: req.id as string,
   };
   if (appError.detail !== undefined) problem.detail = appError.detail;
   if (appError instanceof ValidationError) problem.errors = appError.errors;

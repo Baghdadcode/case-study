@@ -1,0 +1,40 @@
+# Card overview demo
+
+A small React + Vite web app that renders the card overview screen from the design, using the
+Card API. It is a demo client for the case study, not part of the backend.
+
+## Run
+
+Start the API first (from the repo root): `docker compose up -d --build`. Then:
+
+```bash
+cd demo
+npm ci
+npm run dev        # http://localhost:5173, calls the real API on :3000
+```
+
+Without Docker, use the Prism mock instead. Run `npm run mock` in the repo root, then
+`npm run dev:mock` here. The mock keeps no state, so activating a card doesn't stick.
+
+Vite forwards `/api` to the backend ([vite.config.ts](vite.config.ts)). The browser only
+talks to Vite, so the API needs no CORS setup.
+
+## What it shows
+
+- The two demo users from the root README. Switch between them with the buttons above the phone.
+  User A has an inactive card, User B an active one. Auth is mocked with the `x-user-id` header.
+- Card selector, next invoice, remaining spend against the limit, the 3 latest transactions and
+  "N more items" (`totalCount - 3`).
+- **Activate card** (only for `INACTIVE` cards) calls `POST /cards/{id}/activate` and updates the
+  screen. To reset User A's card: `docker compose restart db`.
+- "N more items" opens the full list, paged with the API's cursor.
+- Errors show the API's message and `traceId`.
+
+Menu, the invoice and spend chevrons, and "Contact support" are placeholders.
+
+## Files
+
+- `src/api.ts`: types (from `../docs/openapi.yaml`) and fetch calls
+- `src/format.ts`: money in öre to "5 400 kr", dates
+- `src/App.tsx`: data loading, user switcher, errors
+- `src/Overview.tsx`, `src/TransactionsView.tsx`, `src/TransactionRow.tsx`: the screens

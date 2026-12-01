@@ -9,6 +9,7 @@ export interface AuthUser {
 
 // Adds `user` to Express's Request type (Express's documented extension point).
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace -- the augmentation Express documents
   namespace Express {
     interface Request {
       user?: AuthUser;

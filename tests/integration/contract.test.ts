@@ -138,7 +138,7 @@ describe('GET /health', () => {
     assertMatchesSpec('get', HEALTH, await request(app).get(HEALTH).expect(200));
   });
   it('503', async () => {
-    vi.spyOn(pool, 'query').mockRejectedValue(new Error('down') as never);
+    vi.spyOn(pool, 'query').mockRejectedValue(new Error('down'));
     assertMatchesSpec('get', HEALTH, await request(app).get(HEALTH).expect(503));
   });
 });

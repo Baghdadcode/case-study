@@ -86,12 +86,7 @@ export const cardsRepository = {
   },
 
   // One card, or null if it doesn't exist OR the user can't access it (same answer on purpose).
-  async findForUser(
-    userId: string,
-    cardId: string,
-    period: SpendPeriod,
-    db: Queryable = pool,
-  ): Promise<Card | null> {
+  async findForUser(userId: string, cardId: string, period: SpendPeriod, db: Queryable = pool): Promise<Card | null> {
     const result = await db.query<CardRow>(FIND_FOR_USER_SQL, [userId, period.start, period.nextStart, cardId]);
     const row = result.rows[0];
     return row ? toCard(row) : null;
