@@ -121,6 +121,12 @@ describe('GET /api/v1/cards/:cardId/transactions', () => {
     ['limit with a space', url(CARD_A, '?limit=%202'), 'query', 'limit'],
     ['limit given twice', url(CARD_A, '?limit=1&limit=2'), 'query', 'limit'],
     ['garbage cursor', url(CARD_A, '?cursor=bm9wZQ'), 'query', 'cursor'],
+    [
+      'cursor with a date Postgres rejects',
+      url(CARD_A, `?cursor=${encodeCursor({ createdAt: '2026-02-30T00:00:00.000000Z', id: CARD_A })}`),
+      'query',
+      'cursor',
+    ],
     ['unknown parameter', url(CARD_A, '?sort=asc'), 'query', 'sort'],
   ])('400 for %s', async (_label, path, location, field) => {
     const res = await request(app).get(path).set('x-user-id', USER_A).expect(400);

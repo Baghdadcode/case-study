@@ -23,6 +23,11 @@ describe('cursor encode/decode', () => {
     ['millisecond timestamp', b64({ ...cursor, createdAt: '2026-11-28T14:02:00.123Z' })],
     ['timestamp without zone', b64({ ...cursor, createdAt: '2026-11-28T14:02:00.123456' })],
     ['impossible date', b64({ ...cursor, createdAt: '2026-13-45T14:02:00.123456Z' })],
+    // Date.parse accepts these, Postgres doesn't (was a 500).
+    ['30 February', b64({ ...cursor, createdAt: '2026-02-30T00:00:00.000000Z' })],
+    ['31 November', b64({ ...cursor, createdAt: '2026-11-31T00:00:00.000000Z' })],
+    ['hour 24', b64({ ...cursor, createdAt: '2026-11-01T24:00:00.000000Z' })],
+    ['year 0', b64({ ...cursor, createdAt: '0000-01-01T00:00:00.000000Z' })],
   ])('rejects %s', (_label, value) => {
     expect(decodeCursor(value)).toBeNull();
   });

@@ -357,7 +357,7 @@ RDS Proxy, the managed secret, and a Secrets Manager VPC endpoint or NAT) and ta
 parameters.
 
 ```bash
-sam build --template-file infra/template.yaml    # builds ../Dockerfile for arm64
+sam build --use-buildkit --template-file infra/template.yaml    # builds ../Dockerfile for arm64 (BuildKit for ADD --checksum)
 sam deploy --guided                              # pushes the image to ECR and deploys
 ```
 
@@ -373,10 +373,10 @@ registers as an extension, so that needs a deploy to a dev account: `sam deploy`
 
 ## Testing
 
-124 tests, about 5 s (`npm test`):
+129 tests, about 5 s (`npm test`):
 
-- **Unit (57):** pure logic, the HTTP layer and the AWS secret handling, with fake dependencies and no database.
-- **Integration (67):** the real app on a real Postgres database (`cards_test`, recreated per run,
+- **Unit (61):** pure logic, the HTTP layer and the AWS secret handling, with fake dependencies and no database.
+- **Integration (68):** the real app on a real Postgres database (`cards_test`, recreated per run,
   re-seeded per file).
 - **Contract:** produces every documented operation/status pair (23) and validates status, content
   type, body and headers against `openapi.yaml`. The last test fails if any documented response

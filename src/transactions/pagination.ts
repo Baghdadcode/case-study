@@ -16,10 +16,18 @@ export interface Cursor {
   id: string;
 }
 
+// Year 0001-9999: Postgres has no year 0.
 const CursorPayload = z.strictObject({
-  createdAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/),
+  createdAt: z.string().regex(/^[1-9]\d{3}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/),
   id: z.uuid(),
 });
+
+// True only for a real calendar instant. Date.parse alone is too lenient: it rolls 2026-02-30
+// over to 2 March and accepts 24:00, which Postgres would reject with a 500.
+function isRealInstant(createdAt: string): boolean {
+  const ms = Date.parse(createdAt);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 23) === createdAt.slice(0, 23);
+}
 
 /** What the client asked for: page size, and where the previous page ended (none for the first page). */
 export interface PageRequest {
@@ -55,6 +63,6 @@ export function decodeCursor(value: string): Cursor | null {
     return null;
   }
   const parsed = CursorPayload.safeParse(json);
-  if (!parsed.success || Number.isNaN(Date.parse(parsed.data.createdAt))) return null;
+  if (!parsed.success || !isRealInstant(parsed.data.createdAt)) return null;
   return parsed.data;
 }
